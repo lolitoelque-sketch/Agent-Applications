@@ -82,10 +82,49 @@ Región: `us-east-1`.
 - **Python 3.12** como único lenguaje de aplicación, gestionado con **uv** + `pyproject.toml`
 - **Pydantic v2** para contratos de datos y validación de toda salida del LLM
 - **SDK `anthropic`** (salidas estructuradas vía tool use), embeddings con `voyageai` u `openai`
+- **LangGraph** para el ciclo agéntico del Redactor (buscar → redactar → verificar → reescribir)
 - **PostgreSQL 16 + pgvector**, psycopg 3, Alembic
 - **Gmail API** (`google-api-python-client`), **Playwright**, **httpx** contra la Bot API de Telegram
 - **boto3**, **tenacity**, **structlog**, **langfuse**, **Jinja2**
 - **Terraform**, **Docker**, **pytest / ruff / mypy / pre-commit**, **GitHub Actions**
+
+## AI engineering
+
+Las prácticas de ingeniería de IA del proyecto, en un solo lugar:
+
+| Práctica | Cómo se aplica |
+|---|---|
+| Salidas estructuradas | Tool use + validación con **Pydantic** de toda salida del LLM antes de tocar la base o un formulario |
+| Enrutamiento de modelos | **Haiku** para volumen (clasificar correos, resúmenes), **Sonnet** para puntaje final y redacción |
+| RAG / embeddings | **pgvector**: filtro por similitud CV ↔ oferta y búsqueda de historias STAR para el Redactor |
+| Grafo agéntico | **LangGraph** en el Redactor: ciclo con estado, condiciones y checkpoints |
+| Evals | 100–150 ofertas etiquetadas; **precision@k**, recall y matriz de confusión por versión de prompt |
+| Observabilidad LLM | **Langfuse**: costo, latencia, tokens y prompt de cada llamada |
+| Prompts versionados | Plantillas **Jinja2** (`evaluador_v1.j2`, `v2`…) comparadas con evals |
+| Guardrails | Texto externo delimitado como datos (anti prompt injection), verificación de veracidad contra el CV |
+| Control de costos | Filtro barato por embeddings antes del LLM y tope de gasto por corrida |
+| Human-in-the-loop | Aprobación por Telegram y clasificación verde / amarillo / rojo antes de enviar |
+
+### Redactor con LangGraph
+
+Step Functions orquesta el pipeline entre agentes; LangGraph se usa **dentro** del Redactor, donde hay un ciclo real de razonamiento con reintentos condicionales:
+
+```mermaid
+stateDiagram-v2
+    [*] --> buscar_historias
+    buscar_historias --> redactar
+    redactar --> verificar
+    verificar --> [*]: todo respaldado (verde)
+    verificar --> reescribir: afirmación sin respaldo
+    reescribir --> verificar: intentos < 2
+    reescribir --> amarillo: intentos agotados
+    amarillo --> [*]
+```
+
+- **buscar_historias**: recupera de pgvector las historias STAR más afines a la pregunta y a la oferta.
+- **redactar**: Sonnet escribe la respuesta usando solo el CV y esas historias.
+- **verificar**: compara cada afirmación con las fuentes (salida estructurada con Pydantic).
+- **reescribir / amarillo**: corrige lo no respaldado; si no lo logra, la postulación pasa a revisión humana.
 
 ## Diseño del código
 
@@ -118,7 +157,7 @@ Reglas:
 │   ├── domain/                 # models.py, estados.py
 │   ├── ports/
 │   ├── adapters/               # llm_anthropic, embeddings, repo_postgres, gmail, cola_sqs, s3, telegram
-│   ├── agents/                 # recolector, evaluador, reportero, redactor
+│   ├── agents/                 # recolector, evaluador, reportero, redactor (grafo LangGraph)
 │   ├── prompts/                # plantillas Jinja2 versionadas
 │   ├── handlers/               # entradas de Lambda
 │   ├── worker/                 # corre en tu PC: main, clasificador, portales/
@@ -141,7 +180,7 @@ Cada semana termina con algo que funciona de punta a punta.
 - [ ] **Semana 3 — Evaluador**: filtro por similitud de embeddings + puntaje con Sonnet, salidas validadas con Pydantic; Step Functions encadena Recolector y Evaluador.
 - [ ] **Semana 4 — Evals y observabilidad**: 100–150 ofertas etiquetadas, precision@k y recall por versión de prompt; Langfuse y alarmas en CloudWatch.
 - [ ] **Semana 5 — Reporte y aprobaciones**: reporte semanal HTML (S3 + correo) y bot de Telegram para aprobar/descartar.
-- [ ] **Semana 6 — Postulador híbrido**: cola SQS + worker en la PC que llena formularios, usa el banco de historias y aplica la regla verde/amarillo/rojo.
+- [ ] **Semana 6 — Postulador híbrido**: cola SQS + worker en la PC que llena formularios; Redactor como grafo **LangGraph** (buscar historias → redactar → verificar → reescribir) y regla verde/amarillo/rojo.
 - [ ] **Semana 7 — Pulido y portafolio**: tests, diagrama, video demo, costo por postulación y respaldo final.
 
 ## Costos
