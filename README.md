@@ -4,9 +4,7 @@ Agente que **encuentra, evalúa y postula a ofertas de prácticas** de forma aut
 
 Se desarrolla y prueba en el **AWS Learner Lab**, pero todo queda en Terraform: el día que exista una cuenta AWS propia, se despliega lo mismo con un solo `terraform apply`.
 
-> 📄 Documentación completa en [`docs/`](docs/):
-> - [`plan-aws-resumen.pdf`](docs/plan-aws-resumen.pdf): arquitectura, límites del Learner Lab, plan por semanas, costos y seguridad.
-> - [`plan-aws-completo.pdf`](docs/plan-aws-completo.pdf): lo anterior más la implementación (stack, estructura del repo, diseño del código, modelos de datos, código clave, paso a paso y CI).
+> 📄 Documentación completa: [`docs/plan-aws-completo.pdf`](docs/plan-aws-completo.pdf) — arquitectura, límites del Learner Lab, plan por semanas, costos, seguridad e implementación (stack, estructura del repo, diseño del código, modelos de datos, código clave, paso a paso y CI).
 
 ---
 
@@ -167,7 +165,7 @@ Reglas:
 ├── evals/                      # ofertas etiquetadas + run_evals.py
 ├── tests/                      # unit/ e integration/
 ├── infra/                      # Terraform + statemachine.asl.json
-├── docs/                       # planes en PDF
+├── docs/                       # plan en PDF
 └── .github/workflows/ci.yml
 ```
 
